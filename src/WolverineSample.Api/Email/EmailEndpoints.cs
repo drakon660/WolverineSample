@@ -1,11 +1,15 @@
+using Microsoft.AspNetCore.Mvc;
+using Wolverine.Http;
+
 namespace WolverineSample.Api.Email;
 
 public static class EmailEndpoints
 {
     // Shows what the fake email server has "delivered".
-    public static IEndpointRouteBuilder MapEmailEndpoints(this IEndpointRouteBuilder app)
+    [Tags("Emails")]
+    [WolverineGet("/emails")]
+    public static IReadOnlyCollection<SentEmail> GetSent(FakeEmailSender emailSender)
     {
-        app.MapGet("/emails", (FakeEmailSender emailSender) => emailSender.Sent).WithTags("Emails");
-        return app;
+        return emailSender.Sent;
     }
 }

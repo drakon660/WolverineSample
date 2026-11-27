@@ -20,15 +20,21 @@ namespace WolverineSample.Api.Audit;
 public static class AuditMiddleware
 {
     // The returned AuditEntry is passed to AfterCommit and Finally.
-    public static AuditEntry Before(Envelope envelope) => new()
+    public static AuditEntry Before(Envelope envelope)
     {
-        MessageType = envelope.MessageType ?? envelope.Message?.GetType().Name ?? "unknown",
-        MessageId = envelope.Id,
-        Subject = (envelope.Message as IAuditable)?.AuditSubject
-    };
+        return new AuditEntry
+        {
+            MessageType = envelope.MessageType ?? envelope.Message?.GetType().Name ?? "unknown",
+            MessageId = envelope.Id,
+            Subject = (envelope.Message as IAuditable)?.AuditSubject
+        };
+    }
 
     // Runs after the handler (and its transaction, if any) succeeded. Not After: that runs before the commit.
-    public static void AfterCommit(AuditEntry audit) => audit.IsSuccess = true;
+    public static void AfterCommit(AuditEntry audit)
+    {
+        audit.IsSuccess = true;
+    }
 
     // Runs like a finally block, even when the handler threw.
     public static async Task Finally(AuditEntry audit, IDbContextFactory<AuditDbContext> factory, CancellationToken cancellationToken)
@@ -38,19 +44,5 @@ public static class AuditMiddleware
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         db.AuditEntries.Add(audit);
         await db.SaveChangesAsync(cancellationToken);
-    }
-}
-
-public static class AuditEndpoints
-{
-    public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder app)
-    {
-        app.MapGet("/audit", async (IDbContextFactory<AuditDbContext> factory) =>
-        {
-            await using var db = await factory.CreateDbContextAsync();
-            return await db.AuditEntries.AsNoTracking().OrderByDescending(x => x.StartedAt).Take(50).ToListAsync();
-        }).WithTags("Audit");
-
-        return app;
     }
 }

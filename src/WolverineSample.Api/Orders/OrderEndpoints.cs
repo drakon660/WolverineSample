@@ -1,69 +1,67 @@
-using Microsoft.EntityFrameworkCore;
-using Wolverine.EntityFrameworkCore;
-using WolverineSample.Api.Data;
+using Microsoft.AspNetCore.Mvc;
+using Wolverine;
+using Wolverine.Http;
 
 namespace WolverineSample.Api.Orders;
 
-// Plain ASP.NET Core Minimal API. Wolverine is used only for messaging behind these endpoints.
+// Wolverine.Http endpoints. IOrderRepository depends on OrdersDbContext, so every endpoint here
+// gets Wolverine's EF Core transactional middleware (AutoApplyTransactions): SaveChangesAsync +
+// commit are generated around the method, and cascaded messages go through the outbox in the
+// same transaction.
 public static class OrderEndpoints
 {
-    public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder app)
+    [Tags("Orders")]
+    [WolverineGet("/orders")]
+    public static async Task<List<OrderResponse>> GetAll(IOrderRepository orders)
     {
-        var orders = app.MapGroup("/orders").WithTags("Orders");
-
-        orders.MapGet("/", GetAll);
-        orders.MapGet("/{id:guid}", Get).WithName("GetOrder");
-        orders.MapPost("/", Place);
-        orders.MapPost("/{id:guid}/ship", Ship);
-
-        return app;
+        var all = await orders.GetAllAsync();
+        return all.Select(OrderResponse.From).ToList();
     }
 
-    private static Task<List<Order>> GetAll(OrdersDbContext db) =>
-        db.Orders.AsNoTracking().OrderBy(x => x.Customer).ToListAsync();
-
-    private static async Task<IResult> Get(Guid id, OrdersDbContext db) =>
-        await db.Orders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) is { } order
-            ? Results.Ok(order)
-            : Results.NotFound();
-
-    // IDbContextOutbox gives Minimal API the same guarantee Wolverine handlers get: the new order
-    // and the OrderPlaced message are saved in ONE transaction. If the insert fails, the exception
-    // bubbles up (500) and OrderPlaced is never sent.
-    private static async Task<IResult> Place(PlaceOrder command, IDbContextOutbox<OrdersDbContext> outbox)
+    [Tags("Orders")]
+    [WolverineGet("/orders/{id}")]
+    // Goes through the GetOrder query handler instead of the repository.
+    public static async Task<IResult> Get(Guid id, IMessageBus bus)
     {
-        var order = new Order
-        {
-            Id = Guid.NewGuid(),
-            Customer = command.Customer,
-            Lines = command.Lines?.ToList() ?? []
-        };
-
-        outbox.DbContext.Orders.Add(order);
-        await outbox.PublishAsync(new OrderPlaced(order.Id));
-
-        // Commits the order + outbox row, then hands OrderPlaced to its local queue.
-        await outbox.SaveChangesAndFlushMessagesAsync();
-
-        var url = $"/orders/{order.Id}";
-        return Results.Created(url, new OrderCreationResponse(order.Id, url));
+        var order = await bus.InvokeAsync<OrderResponse?>(new GetOrder(id));
+        return order is null ? Results.NotFound() : Results.Ok(order);
     }
 
-    private static async Task<IResult> Ship(Guid id, OrdersDbContext db)
+    // The first tuple item is the HTTP response (CreationResponse = 201 + Location header).
+    // Every other item is a cascaded message: OrderPlaced is written to the outbox in the SAME
+    // transaction as the new order. If the insert fails, the exception bubbles up (500) and
+    // OrderPlaced is never sent.
+    [Tags("Orders")]
+    [WolverinePost("/orders")]
+    public static (OrderCreationResponse, OrderPlaced) Place(PlaceOrder command, IOrderRepository orders)
     {
-        var order = await db.Orders.FindAsync(id);
+        var order = Order.Place(command.Customer, command.Lines ?? []);
+        orders.Add(order);
+
+        return (new OrderCreationResponse(order.Id, $"/orders/{order.Id}"), new OrderPlaced(order.Id));
+    }
+
+    // Order.Ship() enforces the status rule. No SaveChangesAsync here: the transactional
+    // middleware saves the status change.
+    [Tags("Orders")]
+    [WolverinePost("/orders/{id}/ship")]
+    public static async Task<IResult> Ship(Guid id, IOrderRepository orders)
+    {
+        var order = await orders.GetForUpdateAsync(id);
         if (order is null)
         {
             return Results.NotFound();
         }
 
-        if (order.Status != OrderStatus.Confirmed)
+        try
         {
-            return Results.Problem(detail: $"Order is {order.Status}; only confirmed orders can ship.", statusCode: 400);
+            order.Ship();
+        }
+        catch (InvalidOrderStateException e)
+        {
+            return Results.Problem(detail: e.Message, statusCode: 400);
         }
 
-        order.Status = OrderStatus.Shipped;
-        await db.SaveChangesAsync();
-        return Results.Ok(order);
+        return Results.Ok(OrderResponse.From(order));
     }
 }

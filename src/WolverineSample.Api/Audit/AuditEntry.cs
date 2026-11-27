@@ -1,6 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace WolverineSample.Api.Audit;
 
@@ -36,19 +34,5 @@ public class AuditDbContext(DbContextOptions<AuditDbContext> options) : DbContex
             entry.Property(x => x.MessageType).HasMaxLength(200);
             entry.Property(x => x.Subject).HasMaxLength(200);
         });
-    }
-
-    // EnsureCreated does nothing when the database already exists (OrdersDbContext creates it),
-    // so create this context's tables explicitly when they are missing.
-    public async Task EnsureTablesAsync(CancellationToken cancellationToken = default)
-    {
-        var exists = await Database
-            .SqlQuery<int>($"SELECT CASE WHEN OBJECT_ID(N'audit.AuditEntries') IS NULL THEN 0 ELSE 1 END AS [Value]")
-            .SingleAsync(cancellationToken);
-
-        if (exists == 0)
-        {
-            await this.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(cancellationToken);
-        }
     }
 }

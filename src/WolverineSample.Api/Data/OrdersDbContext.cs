@@ -17,7 +17,9 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
             order.Property(x => x.Customer).HasMaxLength(100);
             order.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             // Lines live inside the Order aggregate; EF loads them with every Order query.
+            // Read-only Lines property: EF reads and writes the private _lines field.
             order.OwnsMany(x => x.Lines);
+            order.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
         });
     }
 }

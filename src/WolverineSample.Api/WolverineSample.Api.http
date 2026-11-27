@@ -55,3 +55,26 @@ Content-Type: application/json
 
 ### Audit log written by AuditMiddleware (user feature only)
 GET {{baseUrl}}/audit
+
+### Register a user (202). Starts the UserRegistration saga; the user cannot authenticate yet.
+POST {{baseUrl}}/users/register
+Content-Type: application/json
+
+{ "userName": "carol", "password": "s3cret" }
+
+### Admin: pending registrations (copy an id into @registrationId)
+GET {{baseUrl}}/admin/registrations
+
+@registrationId = 00000000-0000-0000-0000-000000000000
+
+### Admin: approve (200; 404 if unknown or already decided). Completes the saga and creates the user.
+POST {{baseUrl}}/admin/registrations/{{registrationId}}/approve
+
+### Admin: reject
+POST {{baseUrl}}/admin/registrations/{{registrationId}}/reject
+
+### Authenticate the approved user (200 after approval, 401 before)
+POST {{baseUrl}}/users/authenticate
+Content-Type: application/json
+
+{ "userName": "carol", "password": "s3cret" }

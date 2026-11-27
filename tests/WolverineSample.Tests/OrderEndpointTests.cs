@@ -24,7 +24,7 @@ public class OrderEndpointTests(AppFixture fixture) : IntegrationContext(fixture
 
         tracked.Executed.SingleMessage<OrderPlaced>().OrderId.ShouldBe(created.Id);
 
-        var order = await Host.GetAsJson<Order>($"/orders/{created.Id}");
+        var order = await Host.GetAsJson<OrderResponse>($"/orders/{created.Id}");
         order.ShouldNotBeNull();
         order.Status.ShouldBe(OrderStatus.Confirmed);
     }
@@ -32,7 +32,7 @@ public class OrderEndpointTests(AppFixture fixture) : IntegrationContext(fixture
     [Fact]
     public async Task listing_orders_includes_the_seeded_orders()
     {
-        var orders = await Host.GetAsJson<List<Order>>("/orders");
+        var orders = await Host.GetAsJson<List<OrderResponse>>("/orders");
 
         orders.ShouldNotBeNull();
         orders.Select(x => x.Id).ShouldContain(SeedData.ConfirmedOrderId);
@@ -43,7 +43,7 @@ public class OrderEndpointTests(AppFixture fixture) : IntegrationContext(fixture
     [Fact]
     public async Task getting_a_seeded_order_returns_its_lines()
     {
-        var order = await Host.GetAsJson<Order>($"/orders/{SeedData.ConfirmedOrderId}");
+        var order = await Host.GetAsJson<OrderResponse>($"/orders/{SeedData.ConfirmedOrderId}");
 
         order.ShouldNotBeNull();
         order.Customer.ShouldBe("Ada Lovelace");
@@ -81,12 +81,12 @@ public class OrderEndpointTests(AppFixture fixture) : IntegrationContext(fixture
             x.StatusCodeShouldBe(200);
         });
 
-        var order = await result.ReadAsJsonAsync<Order>();
+        var order = await result.ReadAsJsonAsync<OrderResponse>();
         order.ShouldNotBeNull();
         order.Status.ShouldBe(OrderStatus.Shipped);
 
         // Saved by the transactional middleware, not just changed in memory.
-        var reloaded = await Host.GetAsJson<Order>($"/orders/{id}");
+        var reloaded = await Host.GetAsJson<OrderResponse>($"/orders/{id}");
         reloaded!.Status.ShouldBe(OrderStatus.Shipped);
     }
 

@@ -3,6 +3,7 @@ using JasperFx.Resources;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Http;
 using Wolverine.SqlServer;
 using WolverineSample.Api.Audit;
 using WolverineSample.Api.Data;
@@ -34,9 +35,11 @@ builder.Host.UseWolverine(opts =>
     // copy of the message, local queue, transaction and retry policy. (Wolverine 7.0 only has this mode.)
     opts.MultipleHandlerBehavior = MultipleHandlerBehavior.Separated;
 
-    // Audit only the user feature: handlers whose message type is in the Users namespace.
-    opts.Policies.AddMiddleware(typeof(AuditMiddleware),
-        chain => chain.MessageType.Namespace == typeof(AuthenticateUser).Namespace);
+    // Audit only the user feature: handlers whose message type is in the Users namespace
+    // or below it (Users.Registration, i.e. the registration saga).
+    var usersNamespace = typeof(AuthenticateUser).Namespace!;
+    opts.Policies.AddMiddleware(typeof(AuditMiddleware), chain =>
+        chain.MessageType.Namespace is { } ns && (ns == usersNamespace || ns.StartsWith(usersNamespace + ".")));
 });
 
 // Creates Wolverine's message storage tables on startup.
@@ -50,15 +53,23 @@ builder.Services.AddDbContext<OrdersDbContext>(options => options
         .UseSeeding((context, _) => SeedData.SeedAsync(context, CancellationToken.None).GetAwaiter().GetResult()),
     optionsLifetime: ServiceLifetime.Singleton);
 
+// Registered users + the UserRegistration saga. Wolverine finds the saga mapping here and wraps
+// saga handlers in this context's transaction.
+builder.Services.AddDbContext<UsersDbContext>(options => options.UseSqlServer(connectionString),
+    optionsLifetime: ServiceLifetime.Singleton);
+
 // A factory, not a scoped DbContext: AuditMiddleware creates its own instance per entry, and
 // Wolverine's EF transaction middleware only attaches to handlers that take a DbContext directly.
 builder.Services.AddDbContextFactory<AuditDbContext>(options => options.UseSqlServer(connectionString));
+
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 
 builder.Services.AddSingleton<FakeAuthenticator>();
 builder.Services.AddSingleton<FakeEmailSender>();
 builder.Services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<FakeEmailSender>());
 
-// Swagger UI for the Minimal API endpoints.
+// Wolverine.Http endpoints ([WolverineGet]/[WolverinePost] methods) + Swagger UI for them.
+builder.Services.AddWolverineHttp();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -71,7 +82,9 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Database.EnsureCreatedAsync();
 
     await using var auditDb = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AuditDbContext>>().CreateDbContextAsync();
-    await auditDb.EnsureTablesAsync();
+    await auditDb.EnsureTablesAsync("audit.AuditEntries");
+
+    await scope.ServiceProvider.GetRequiredService<UsersDbContext>().EnsureTablesAsync("users.Users");
 }
 
 if (app.Environment.IsDevelopment())
@@ -80,11 +93,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// Minimal API endpoints.
-app.MapOrderEndpoints();
-app.MapEmailEndpoints();
-app.MapUserEndpoints();
-app.MapAuditEndpoints();
+// Finds every [WolverineGet]/[WolverinePost] method in this assembly and generates its endpoint code.
+app.MapWolverineEndpoints();
 
 // JasperFx command line: `dotnet run -- describe`, `dotnet run -- codegen preview`, etc.
 return await app.RunJasperFxCommands(args);

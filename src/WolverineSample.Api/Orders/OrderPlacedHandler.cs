@@ -1,4 +1,3 @@
-using WolverineSample.Api.Data;
 using WolverineSample.Api.Email;
 
 namespace WolverineSample.Api.Orders;
@@ -15,9 +14,9 @@ namespace WolverineSample.Api.Orders;
 // The notification is required: the order is Confirmed only after the email went out.
 public static class OrderPlacedHandler
 {
-    public static async Task<SendOrderNotificationV2?> Handle(OrderPlaced message, OrdersDbContext db, ILogger logger, CancellationToken cancellationToken)
+    public static async Task<SendOrderNotificationV2?> Handle(OrderPlaced message, IOrderRepository orders, ILogger logger, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.FindAsync([message.OrderId], cancellationToken);
+        var order = await orders.FindAsync(message.OrderId, cancellationToken);
         if (order is null)
         {
             logger.LogWarning("Order {OrderId} not found; skipping notification", message.OrderId);
@@ -32,27 +31,27 @@ public static class OrderPlacedHandler
 public static class OrderNotificationHandler
 {
     // Both saved by the EF Core transactional middleware.
-    public static async Task Handle(OrderNotificationSent message, OrdersDbContext db, ILogger logger, CancellationToken cancellationToken)
+    public static async Task Handle(OrderNotificationSent message, IOrderRepository orders, ILogger logger, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.FindAsync([message.OrderId], cancellationToken);
+        var order = await orders.GetForUpdateAsync(message.OrderId, cancellationToken);
         if (order is null)
         {
             return;
         }
 
-        order.Status = OrderStatus.Confirmed;
+        order.Confirm();
         logger.LogInformation("Order {OrderId} confirmed", order.Id);
     }
 
-    public static async Task Handle(OrderNotificationFailed message, OrdersDbContext db, ILogger logger, CancellationToken cancellationToken)
+    public static async Task Handle(OrderNotificationFailed message, IOrderRepository orders, ILogger logger, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.FindAsync([message.OrderId], cancellationToken);
+        var order = await orders.GetForUpdateAsync(message.OrderId, cancellationToken);
         if (order is null)
         {
             return;
         }
 
-        order.Status = OrderStatus.ConfirmationFailed;
+        order.FailConfirmation();
         logger.LogWarning("Order {OrderId} not confirmed: notification email failed", order.Id);
     }
 }

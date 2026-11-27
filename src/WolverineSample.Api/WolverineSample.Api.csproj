@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.1" />
     <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="6.65.1" />
+    <PackageReference Include="WolverineFx.Http" Version="6.65.1" />
     <PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.65.1" />
     <PackageReference Include="WolverineFx.SqlServer" Version="6.65.1" />
   </ItemGroup>

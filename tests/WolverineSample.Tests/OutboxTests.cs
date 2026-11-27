@@ -13,7 +13,10 @@ public class OutboxTests(AppFixture fixture) : IntegrationContext(fixture)
     private FakeEmailSender EmailSender => Host.Services.GetRequiredService<FakeEmailSender>();
 
     // Unique per test, because the fake email server and the database are shared by all tests.
-    private static PlaceOrder NewOrder() => new($"customer-{Guid.NewGuid():N}", [new OrderLine("WIDGET-1", 1)]);
+    private static PlaceOrder NewOrder()
+    {
+        return new PlaceOrder($"customer-{Guid.NewGuid():N}", [new OrderLine("WIDGET-1", 1)]);
+    }
 
     [Fact]
     public async Task confirming_an_order_saves_it_and_sends_the_email()

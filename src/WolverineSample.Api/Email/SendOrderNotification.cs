@@ -22,6 +22,8 @@ public record SendOrderNotificationV2(Guid OrderId, string Recipient, string Sub
 public static class SendOrderNotificationUpgradeHandler
 {
     // Returned V2 is cascaded and handled by SendOrderNotificationHandler.
-    public static SendOrderNotificationV2 Handle(SendOrderNotification v1) =>
-        new(v1.OrderId, Recipient: v1.Customer, Subject: $"Order {v1.OrderId} confirmed");
+    public static SendOrderNotificationV2 Handle(SendOrderNotification v1)
+    {
+        return new SendOrderNotificationV2(v1.OrderId, Recipient: v1.Customer, Subject: $"Order {v1.OrderId} confirmed");
+    }
 }

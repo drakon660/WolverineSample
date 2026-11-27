@@ -25,7 +25,10 @@ public class FakeEmailSender(ILogger<FakeEmailSender> logger) : IEmailSender
 
     public IReadOnlyCollection<SentEmail> Sent => _sent.ToArray();
 
-    public void FailNextSends(int count) => Interlocked.Exchange(ref _failuresRemaining, count);
+    public void FailNextSends(int count)
+    {
+        Interlocked.Exchange(ref _failuresRemaining, count);
+    }
 
     public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
     {
