@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using Wolverine.Http;
 
 namespace WolverineSample.Api.Orders;
@@ -17,6 +18,17 @@ public record OrderResponse(Guid Id, string Customer, IReadOnlyList<OrderLine> L
         return new OrderResponse(order.Id, order.Customer, order.Lines, order.Status);
     }
 }
+
+// Input for GET /customers/{Customer}/orders. [AsParameters] binds each property from the source
+// named by its attribute.
+public record CustomerOrdersRequest(
+    [FromRoute] string Customer,
+    [FromQuery] int Page,
+    [FromQuery] int PageSize,
+    [FromHeader(Name = "x-caller")] string? Caller);
+
+// Echoes the bound values, so the binding is visible in the response.
+public record CustomerOrdersResponse(string Customer, int Page, int PageSize, string? Caller, IReadOnlyList<OrderResponse> Orders);
 
 // Published through the outbox by POST /orders, handled asynchronously by OrderPlacedHandler
 public record OrderPlaced(Guid OrderId);

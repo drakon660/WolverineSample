@@ -10,12 +10,34 @@ namespace WolverineSample.Api.Orders;
 // same transaction.
 public static class OrderEndpoints
 {
+    // Binding with separate parameters:
+    //   status     - simple type, not in the route, so Wolverine reads it from the query string (?status=Confirmed)
+    //   maxResults - from the "x-max-results" request header; a missing header gives null
+    //   orders     - anything else is a service
+    // GET /orders?status=Confirmed   with header   x-max-results: 2
     [Tags("Orders")]
     [WolverineGet("/orders")]
-    public static async Task<List<OrderResponse>> GetAll(IOrderRepository orders)
+    public static async Task<List<OrderResponse>> GetAll(
+        OrderStatus? status,
+        [FromHeader(Name = "x-max-results")] int? maxResults,
+        IOrderRepository orders)
     {
-        var all = await orders.GetAllAsync();
+        var all = await orders.GetAllAsync(status, maxResults);
         return all.Select(OrderResponse.From).ToList();
+    }
+
+    // Binding with [AsParameters]: route, query string and header values in one record.
+    // GET /customers/Ada/orders?page=2&pageSize=10   with header   x-caller: backoffice
+    [Tags("Orders")]
+    [WolverineGet("/customers/{Customer}/orders")]
+    public static async Task<CustomerOrdersResponse> GetByCustomer([AsParameters] CustomerOrdersRequest request, IOrderRepository orders)
+    {
+        // Missing query values bind as 0, so fall back to the first page of 10.
+        var page = request.Page < 1 ? 1 : request.Page;
+        var pageSize = request.PageSize < 1 ? 10 : request.PageSize;
+
+        var found = await orders.GetByCustomerAsync(request.Customer, page, pageSize);
+        return new CustomerOrdersResponse(request.Customer, page, pageSize, request.Caller, found.Select(OrderResponse.From).ToList());
     }
 
     [Tags("Orders")]

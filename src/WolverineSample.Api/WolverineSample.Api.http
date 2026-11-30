@@ -7,6 +7,14 @@
 ### List all orders
 GET {{baseUrl}}/orders
 
+### Binding: status from the query string, limit from the x-max-results header
+GET {{baseUrl}}/orders?status=Confirmed
+x-max-results: 2
+
+### Binding with [AsParameters]: customer from the route, paging from the query string, caller from a header
+GET {{baseUrl}}/customers/Ada/orders?page=1&pageSize=5
+x-caller: backoffice
+
 ### Place an order (201 + Location header)
 POST {{baseUrl}}/orders
 Content-Type: application/json

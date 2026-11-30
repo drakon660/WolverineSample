@@ -5,7 +5,11 @@ namespace WolverineSample.Api.Orders;
 
 public interface IOrderRepository
 {
-    Task<List<Order>> GetAllAsync(CancellationToken cancellationToken = default);
+    // Optional filter and limit: null means "all".
+    Task<List<Order>> GetAllAsync(OrderStatus? status = null, int? maxResults = null, CancellationToken cancellationToken = default);
+
+    // One page of a customer's orders. Page starts at 1.
+    Task<List<Order>> GetByCustomerAsync(string customer, int page, int pageSize, CancellationToken cancellationToken = default);
 
     // Read-only: the returned order is not tracked, so changes to it are not saved.
     Task<Order?> FindAsync(Guid id, CancellationToken cancellationToken = default);
@@ -22,9 +26,31 @@ public interface IOrderRepository
 // take only IOrderRepository still get that transaction.
 public class OrderRepository(OrdersDbContext db) : IOrderRepository
 {
-    public Task<List<Order>> GetAllAsync(CancellationToken cancellationToken = default)
+    public Task<List<Order>> GetAllAsync(OrderStatus? status = null, int? maxResults = null, CancellationToken cancellationToken = default)
     {
-        return db.Orders.AsNoTracking().OrderBy(x => x.Customer).ToListAsync(cancellationToken);
+        IQueryable<Order> query = db.Orders.AsNoTracking().OrderBy(x => x.Customer).ThenBy(x => x.Id);
+
+        if (status is not null)
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (maxResults is not null)
+        {
+            query = query.Take(maxResults.Value);
+        }
+
+        return query.ToListAsync(cancellationToken);
+    }
+
+    public Task<List<Order>> GetByCustomerAsync(string customer, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        return db.Orders.AsNoTracking()
+            .Where(x => x.Customer == customer)
+            .OrderBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
     }
 
     public Task<Order?> FindAsync(Guid id, CancellationToken cancellationToken = default)
