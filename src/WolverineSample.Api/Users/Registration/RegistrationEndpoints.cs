@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
 using Wolverine.Http;
+using WolverineSample.Api.Validation;
 
 namespace WolverineSample.Api.Users.Registration;
 
@@ -16,7 +17,15 @@ public static class RegistrationEndpoints
     public static async Task<IResult> Register(RegisterRequest request, IMessageBus bus)
     {
         var id = Guid.NewGuid();
-        await bus.InvokeAsync(new RegisterUser(id, request.UserName, request.Password));
+        try
+        {
+            await bus.InvokeAsync(new RegisterUser(id, request.UserName, request.Password));
+        }
+        catch (CommandValidationException e)
+        {
+            return Results.ValidationProblem(e.Errors);
+        }
+
         return Results.Accepted($"/admin/registrations/{id}", new RegistrationResponse(id, "PendingApproval"));
     }
 

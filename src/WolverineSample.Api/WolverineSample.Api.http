@@ -62,6 +62,12 @@ Content-Type: application/json
 
 { "userName": "carol", "password": "s3cret" }
 
+### Register with invalid data: 400, the saga does not start, audited with isSuccess = false
+POST {{baseUrl}}/users/register
+Content-Type: application/json
+
+{ "userName": "", "password": "123" }
+
 ### Admin: pending registrations (copy an id into @registrationId)
 GET {{baseUrl}}/admin/registrations
 

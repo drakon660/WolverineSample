@@ -10,6 +10,7 @@ using WolverineSample.Api.Data;
 using WolverineSample.Api.Email;
 using WolverineSample.Api.Orders;
 using WolverineSample.Api.Users;
+using WolverineSample.Api.Validation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +41,11 @@ builder.Host.UseWolverine(opts =>
     var usersNamespace = typeof(AuthenticateUser).Namespace!;
     opts.Policies.AddMiddleware(typeof(AuditMiddleware), chain =>
         chain.MessageType.Namespace is { } ns && (ns == usersNamespace || ns.StartsWith(usersNamespace + ".")));
+
+    // Validates IValidatable commands before their handler. Registered after the audit middleware,
+    // so it runs inside the audit's try/finally: a validation failure is audited with IsSuccess = false.
+    opts.Policies.AddMiddleware(typeof(ValidationMiddleware), chain =>
+        chain.MessageType.IsAssignableTo(typeof(IValidatable)));
 });
 
 // Creates Wolverine's message storage tables on startup.

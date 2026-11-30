@@ -1,13 +1,24 @@
 using Wolverine;
 using WolverineSample.Api.Audit;
+using WolverineSample.Api.Validation;
 
 namespace WolverineSample.Api.Users.Registration;
 
 // Saga identity: Wolverine matches the "UserRegistrationId" property of each message to UserRegistration.Id.
-public record RegisterUser(Guid UserRegistrationId, string UserName, string Password) : IAuditable
+public record RegisterUser(Guid UserRegistrationId, string UserName, string Password) : IAuditable, IValidatable
 {
     // Audit log gets the user name, never the password.
     public string AuditSubject => UserName;
+
+    // Checked by ValidationMiddleware before the saga starts. Kept in memory only, never stored.
+    public IReadOnlyDictionary<string, string?> GetValidationData()
+    {
+        return new Dictionary<string, string?>
+        {
+            ["UserName"] = UserName,
+            ["Password"] = Password
+        };
+    }
 }
 
 public record ApproveRegistration(Guid UserRegistrationId);

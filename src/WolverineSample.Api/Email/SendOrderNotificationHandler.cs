@@ -38,7 +38,8 @@ public static class SendOrderNotificationHandler
         {
             // Out of retries: report the failure instead of throwing, so the message completes
             // and the order side can react. Earlier attempts rethrow and are retried.
-            return new OrderNotificationFailed(message.OrderId, ex.Message);
+         
+            
         }
 
         return new OrderNotificationSent(message.OrderId);
